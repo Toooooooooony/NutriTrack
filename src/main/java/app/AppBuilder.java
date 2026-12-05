@@ -324,7 +324,8 @@ public class AppBuilder {
             }
         };
         GenerateMealOutputBoundary presenter = new GenerateMealPresenter(viewModel, uiExecutor);
-        GenerateMealInputBoundary interactor = new GenerateMealInteractor(foodDataAccess, presenter, recipeSearch);
+        GenerateMealInputBoundary interactor =
+                new GenerateMealInteractor(foodDataAccess, mealPlanDataAccess, presenter, recipeSearch);
         GenerateMealController controller = new GenerateMealController(interactor);
         return new GenerateMealView(controller, viewModel);
     }

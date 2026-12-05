@@ -3,6 +3,8 @@ package interface_adapter.generate_meal;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.List;
+import use_case.meal_generator.generate_meal.GenerateMealInputData.DishSnapshot;
+import use_case.meal_generator.generate_meal.GenerateMealOutputData;
 
 /** Stores display-ready ingredient choices, recipe candidates, and search status. */
 public final class GenerateMealViewModel {
@@ -58,8 +60,27 @@ public final class GenerateMealViewModel {
         changes.firePropertyChange("result", null, this);
     }
 
+    public void addMealSlotChoicesListener(PropertyChangeListener listener) {
+        changes.addPropertyChangeListener("mealSlotChoices", listener);
+    }
+
+    void publishMealSlotChoices(GenerateMealOutputData.MealSlotChoices choices) {
+        changes.firePropertyChange("mealSlotChoices", null, choices);
+    }
+
+    public void addSaveResultListener(PropertyChangeListener listener) {
+        changes.addPropertyChangeListener("saveResult", listener);
+    }
+
+    void publishSaveResult(GenerateMealOutputData.SaveResult result) {
+        changes.firePropertyChange("saveResult", null, result);
+    }
+
     /** Display data for one recipe tab. */
     public static final class Recipe {
+        public final List<String> dishPreview;
+        public final DishSnapshot dishSnapshot;
+        public final String saveUnavailableReason;
         public final String tabTitle;
         public final String title;
         public final String tableTitle;
@@ -69,7 +90,8 @@ public final class GenerateMealViewModel {
         public final String instructions;
 
         Recipe(String tabTitle, String title, String tableTitle, String summary,
-               String missingIngredients, List<Row> rows, String instructions) {
+               String missingIngredients, List<Row> rows, String instructions,
+               List<String> dishPreview, DishSnapshot dishSnapshot, String saveUnavailableReason) {
             this.tabTitle = tabTitle;
             this.title = title;
             this.tableTitle = tableTitle;
@@ -77,6 +99,9 @@ public final class GenerateMealViewModel {
             this.missingIngredients = missingIngredients;
             this.rows = List.copyOf(rows);
             this.instructions = instructions;
+            this.dishPreview = List.copyOf(dishPreview);
+            this.dishSnapshot = dishSnapshot;
+            this.saveUnavailableReason = saveUnavailableReason;
         }
     }
 

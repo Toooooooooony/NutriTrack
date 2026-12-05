@@ -6,9 +6,9 @@ import use_case.meal_generator.search_recipe.SearchRecipeDataAccessInterface.Mac
 import use_case.meal_generator.search_recipe.SearchRecipeDataAccessInterface.PortionDataAccess;
 import use_case.meal_generator.search_recipe.SearchRecipeDataAccessInterface.PortionDataAccess.Estimate;
 import use_case.meal_generator.search_recipe.SearchRecipeDataAccessInterface.RecipeDetails;
+import use_case.meal_generator.search_recipe.SearchRecipeOutputData.MainIngredients;
 import use_case.meal_generator.search_recipe.SearchRecipeOutputData.Recipe;
 import use_case.meal_generator.search_recipe.SearchRecipeOutputData.Row;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -337,12 +337,12 @@ public final class SearchRecipeInteractor implements SearchRecipeInputBoundary {
             }
 
             if (!allMainAmountsKnown || !Double.isFinite(mainTotal) || mainTotal <= 0) {
-                return new Recipe(source, title, missing, originalRows, null, instructions);
+                return buildRecipe(source, title, missing, originalRows, null, instructions);
             }
 
             double factor = target / mainTotal;
             if (!Double.isFinite(factor) || factor <= 0) {
-                return new Recipe(source, title, missing, originalRows, null, instructions);
+                return buildRecipe(source, title, missing, originalRows, null, instructions);
             }
             List<Row> scaledRows = new ArrayList<>();
             double scaledMainTotal = 0;
@@ -354,7 +354,7 @@ public final class SearchRecipeInteractor implements SearchRecipeInputBoundary {
                 double grams = row.grams * factor;
                 Double kcal = row.calories == null ? null : row.calories * factor;
                 if (!Double.isFinite(grams) || grams <= 0) {
-                    return new Recipe(source, title, missing, originalRows, null, instructions);
+                    return buildRecipe(source, title, missing, originalRows, null, instructions);
                 }
                 if (kcal != null && isMainIngredient(row.ingredient)) {
                     scaledMainTotal += kcal;
@@ -362,8 +362,40 @@ public final class SearchRecipeInteractor implements SearchRecipeInputBoundary {
                 scaledRows.add(new Row(row.ingredient, grams, kcal, row.originalMeasure, row.macros.scale(factor)));
             }
             return Double.isFinite(scaledMainTotal) && scaledMainTotal > 0
-                    ? new Recipe(source, title, missing, scaledRows, scaledMainTotal, instructions)
-                    : new Recipe(source, title, missing, originalRows, null, instructions);
+                    ? buildRecipe(source, title, missing, scaledRows, scaledMainTotal, instructions)
+                    : buildRecipe(source, title, missing, originalRows, null, instructions);
+        }
+
+        private static Recipe buildRecipe(String source, String title, List<String> missing,
+                                          List<Row> rows, Double calories, String instructions) {
+            List<Row> mainRows = new ArrayList<>();
+            Double totalGrams = 0.0;
+            Double totalCalories = 0.0;
+            Macros totalMacros = new Macros(0.0, 0.0, 0.0);
+
+            for (Row row : rows) {
+                if (!isMainIngredient(row.ingredient)) {
+                    continue;
+                }
+                mainRows.add(row);
+                totalGrams = addKnownAmount(totalGrams, row.grams);
+                totalCalories = addKnownAmount(totalCalories, row.calories);
+                totalMacros = totalMacros.plus(row.macros);
+            }
+
+            MainIngredients mainIngredients = mainRows.isEmpty()
+                    ? new MainIngredients(mainRows, null, null, Macros.UNKNOWN)
+                    : new MainIngredients(mainRows, totalGrams, totalCalories, totalMacros);
+
+            return new Recipe(source, title, missing, rows, calories, instructions, mainIngredients);
+        }
+
+        private static Double addKnownAmount(Double total, Double amount) {
+            if (total == null || amount == null || amount < 0) {
+                return null;
+            }
+            double sum = total + amount;
+            return Double.isFinite(sum) ? sum : null;
         }
 
         private Map<String, Estimate> estimateRecipePortions(List<String> lines)

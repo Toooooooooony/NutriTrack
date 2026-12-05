@@ -33,6 +33,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import use_case.meal_generator.generate_meal.GenerateMealOutputData.MealSlotChoices;
+import use_case.meal_generator.generate_meal.GenerateMealOutputData.MealSlotOption;
+import use_case.meal_generator.generate_meal.GenerateMealOutputData.SaveResult;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
+import java.awt.Dialog;
+import java.awt.GridLayout;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
 /** Collects recipe preferences and displays generated ingredient portions in Swing. */
 public final class GenerateMealView extends JPanel {
@@ -81,6 +91,9 @@ public final class GenerateMealView extends JPanel {
     private final JLabel recipeTitle = new JLabel();
     private final JLabel status = new JLabel(" ");
     private final JLabel missingIngredients = new JLabel();
+    private final JButton addDish = new JButton("Add Dish to Meal Plan");
+    private final JLabel dishMessage = new JLabel();
+    private SaveDishDialog saveDishDialog;
     private final JTabbedPane recipeTabs = new JTabbedPane();
     private final JTextArea cookingInstructions = new JTextArea(5, 40);
     private final JScrollPane instructionsPane = new JScrollPane(cookingInstructions);
@@ -187,6 +200,21 @@ public final class GenerateMealView extends JPanel {
         resultHeader.add(recipeTitle);
         resultHeader.add(status);
         resultHeader.add(missingIngredients);
+        addDish.setEnabled(false);
+        addDish.addActionListener(event -> openSaveDishDialog());
+        resultHeader.add(addDish);
+        resultHeader.add(dishMessage);
+
+        viewModel.addMealSlotChoicesListener(event -> {
+            if (saveDishDialog != null) {
+                saveDishDialog.showMealSlots((MealSlotChoices) event.getNewValue());
+            }
+        });
+        viewModel.addSaveResultListener(event -> {
+            if (saveDishDialog != null) {
+                saveDishDialog.showSaveResult((SaveResult) event.getNewValue());
+            }
+        });
 
         JPanel resultPanel = new JPanel(new BorderLayout(0, 8));
         resultPanel.add(resultHeader, BorderLayout.NORTH);
@@ -351,6 +379,8 @@ public final class GenerateMealView extends JPanel {
     }
 
     private void renderRecipe(GenerateMealViewModel.Recipe recipe) {
+        addDish.setEnabled(recipe != null && recipe.dishSnapshot != null);
+        dishMessage.setText(recipe == null ? "" : recipe.saveUnavailableReason);
         portions.setRowCount(0);
         recipeTitle.setText(recipe == null ? "" : recipe.title);
         recipeTitle.setVisible(recipe != null);
@@ -376,6 +406,148 @@ public final class GenerateMealView extends JPanel {
         instructionsPane.setVisible(recipe != null);
         revalidate();
         repaint();
+    }
+
+    private void openSaveDishDialog() {
+        int selected = recipeTabs.getSelectedIndex();
+        if (selected < 0) {
+            return;
+        }
+
+        GenerateMealViewModel.Recipe recipe = viewModel.getRecipes().get(selected);
+        if (recipe.dishSnapshot == null) {
+            return;
+        }
+
+        SaveDishDialog dialog = new SaveDishDialog(recipe);
+        saveDishDialog = dialog;
+        try {
+            dialog.loadSlotsForDate();
+            dialog.setVisible(true);
+        } finally {
+            saveDishDialog = null;
+            dialog.dispose();
+        }
+    }
+
+    private final class SaveDishDialog extends JDialog {
+        private final JTextField dateField = new JTextField(LocalDate.now().toString(), 10);
+        private final JComboBox<String> slotSelector = new JComboBox<>();
+        private final JButton saveButton = new JButton("Save Dish");
+        private final JLabel message = new JLabel(" ");
+        private List<MealSlotOption> slots = List.of();
+        private LocalDate requestedDate;
+
+        private SaveDishDialog(GenerateMealViewModel.Recipe recipe) {
+            super(SwingUtilities.getWindowAncestor(GenerateMealView.this),
+                    "Add Dish to Meal Plan", Dialog.ModalityType.APPLICATION_MODAL);
+            setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+
+            JLabel dateLabel = new JLabel("Date (YYYY-MM-DD)");
+            dateLabel.setLabelFor(dateField);
+            JLabel slotLabel = new JLabel("Meal slot");
+            slotLabel.setLabelFor(slotSelector);
+            JPanel fields = new JPanel(new GridLayout(2, 2, 8, 4));
+            fields.add(dateLabel);
+            fields.add(dateField);
+            fields.add(slotLabel);
+            fields.add(slotSelector);
+
+            JTextArea preview = new JTextArea(
+                    recipe.dishSnapshot.title + "\n\n"
+                            + String.join("\n", recipe.dishPreview)
+                            + "\n\nSeasonings are excluded from the total.", 9, 36);
+            preview.setEditable(false);
+
+            JButton cancelButton = new JButton("Cancel");
+            cancelButton.addActionListener(event -> dispose());
+            saveButton.setEnabled(false);
+            saveButton.addActionListener(event -> {
+                int selectedSlot = slotSelector.getSelectedIndex();
+                if (requestedDate == null || selectedSlot < 0 || selectedSlot >= slots.size()) {
+                    return;
+                }
+                saveButton.setEnabled(false);
+                controller.saveDish(requestedDate, slots.get(selectedSlot).id, recipe.dishSnapshot);
+            });
+
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
+            buttons.add(cancelButton);
+            buttons.add(saveButton);
+            JPanel footer = new JPanel(new BorderLayout());
+            footer.add(message, BorderLayout.CENTER);
+            footer.add(buttons, BorderLayout.SOUTH);
+
+            JPanel content = new JPanel(new BorderLayout(0, 8));
+            content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+            content.add(fields, BorderLayout.NORTH);
+            content.add(new JScrollPane(preview), BorderLayout.CENTER);
+            content.add(footer, BorderLayout.SOUTH);
+            setContentPane(content);
+
+            dateField.getDocument().addDocumentListener(new DocumentListener() {
+                @Override
+                public void insertUpdate(DocumentEvent event) {
+                    loadSlotsForDate();
+                }
+
+                @Override
+                public void removeUpdate(DocumentEvent event) {
+                    loadSlotsForDate();
+                }
+
+                @Override
+                public void changedUpdate(DocumentEvent event) {
+                    loadSlotsForDate();
+                }
+            });
+
+            pack();
+            setLocationRelativeTo(GenerateMealView.this);
+        }
+
+        private void loadSlotsForDate() {
+            requestedDate = null;
+            slots = List.of();
+            slotSelector.removeAllItems();
+            slotSelector.setEnabled(false);
+            saveButton.setEnabled(false);
+
+            try {
+                requestedDate = LocalDate.parse(dateField.getText().strip());
+            } catch (DateTimeParseException exception) {
+                message.setText("Enter a date in YYYY-MM-DD format.");
+                return;
+            }
+
+            message.setText("Loading meal slots...");
+            controller.loadMealSlots(requestedDate);
+        }
+
+        private void showMealSlots(MealSlotChoices choices) {
+            if (requestedDate == null || !requestedDate.equals(choices.date)) {
+                return;
+            }
+
+            slots = choices.options;
+            slotSelector.removeAllItems();
+            for (MealSlotOption slot : slots) {
+                slotSelector.addItem(slot.name);
+            }
+            slotSelector.setEnabled(!slots.isEmpty());
+            saveButton.setEnabled(!slots.isEmpty());
+            message.setText(choices.message.isEmpty() ? " " : choices.message);
+        }
+
+        private void showSaveResult(SaveResult result) {
+            if (result.success) {
+                dishMessage.setText(result.message);
+                dispose();
+            } else {
+                message.setText(result.message);
+                saveButton.setEnabled(slotSelector.getSelectedIndex() >= 0);
+            }
+        }
     }
 
     private void showStatus(String message) {

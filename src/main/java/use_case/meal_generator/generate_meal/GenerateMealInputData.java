@@ -1,5 +1,6 @@
 package use_case.meal_generator.generate_meal;
-
+import entity.NutritionTotals;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,5 +22,28 @@ public final class GenerateMealInputData {
 
     public double getTargetCalories() {
         return targetCalories;
+    }
+    public static final class SaveDish {
+        public final LocalDate date;
+        public final String mealSlotId;
+        public final DishSnapshot dish;
+
+        public SaveDish(LocalDate date, String mealSlotId, DishSnapshot dish) {
+            this.date = date;
+            this.mealSlotId = mealSlotId;
+            this.dish = dish;
+        }
+    }
+
+    public static final class DishSnapshot {
+        public final String title;
+        public final double grams;
+        public final NutritionTotals nutrition;
+
+        public DishSnapshot(String title, double grams, NutritionTotals nutrition) {
+            this.title = title;
+            this.grams = grams;
+            this.nutrition = nutrition;
+        }
     }
 }

@@ -34,6 +34,16 @@ public final class GenerateMealPresenter implements GenerateMealOutputBoundary {
     }
 
     @Override
+    public void prepareMealSlotChoices(GenerateMealOutputData.MealSlotChoices choices) {
+        uiExecutor.execute(() -> viewModel.publishMealSlotChoices(choices));
+    }
+
+    @Override
+    public void prepareSaveResult(GenerateMealOutputData.SaveResult result) {
+        uiExecutor.execute(() -> viewModel.publishSaveResult(result));
+    }
+
+    @Override
     public void prepareFailView(RecipeFailureReason reason, BooleanSupplier isCurrent) {
         String message;
         switch (reason) {
@@ -101,8 +111,23 @@ public final class GenerateMealPresenter implements GenerateMealOutputBoundary {
                     formatNutrient(row.protein), formatNutrient(row.carbs), formatNutrient(row.fat)));
         }
 
+        GenerateMealOutputData.MainIngredients main = result.mainIngredients;
+        List<String> dishPreview = new ArrayList<>();
+
+        if (result.dishSnapshot != null) {
+            for (GenerateMealOutputData.Row row : main.rows) {
+                dishPreview.add(row.ingredient + " — " + format(row.grams) + " g");
+            }
+            dishPreview.add("Main ingredients: " + format(main.grams) + " g · "
+                    + format(main.calories) + " kcal");
+            dishPreview.add("Protein " + format(main.protein) + " g · "
+                    + "Carbs " + format(main.carbs) + " g · "
+                    + "Fat " + format(main.fat) + " g");
+        }
+
         return new GenerateMealViewModel.Recipe(result.title, recipeTitle, tableTitle,
-                summary, missingIngredients, rows, result.instructions);
+                summary, missingIngredients, rows, result.instructions,
+                dishPreview, result.dishSnapshot, result.saveUnavailableReason);
     }
 
     private void publishResult(List<GenerateMealViewModel.Recipe> recipes, String searchMessage,

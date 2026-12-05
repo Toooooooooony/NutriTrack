@@ -1,7 +1,10 @@
 package use_case.meal_generator.generate_meal;
 
+import use_case.meal_generator.generate_meal.GenerateMealInputData.DishSnapshot;
+
 import java.util.List;
 import java.util.Objects;
+import java.time.LocalDate;
 
 /** Carries the ranked recipes generated for the selected ingredients and calorie target. */
 public final class GenerateMealOutputData {
@@ -40,21 +43,69 @@ public final class GenerateMealOutputData {
 
     /** Details for one generated recipe. Calories are null when scaling is unavailable. */
     public static final class Recipe {
+        private static final MainIngredients NO_MAIN_INGREDIENTS =
+                new MainIngredients(List.of(), null, null, null, null, null);
+
         public final String source;
         public final String title;
         public final List<String> missingIngredientNames;
         public final List<Row> rows;
         public final Double calories;
         public final String instructions;
+        public final MainIngredients mainIngredients;
+        public final DishSnapshot dishSnapshot;
+        public final String saveUnavailableReason;
 
         public Recipe(String source, String title, List<String> missingIngredientNames,
                       List<Row> rows, Double calories, String instructions) {
+            this(source, title, missingIngredientNames, rows, calories, instructions,
+                    NO_MAIN_INGREDIENTS, null, NO_MAIN_INGREDIENTS.saveUnavailableReason());
+        }
+
+        public Recipe(String source, String title, List<String> missingIngredientNames,
+                      List<Row> rows, Double calories, String instructions,
+                      MainIngredients mainIngredients, DishSnapshot dishSnapshot, String saveUnavailableReason) {
             this.source = Objects.requireNonNull(source);
             this.title = Objects.requireNonNull(title);
             this.missingIngredientNames = List.copyOf(missingIngredientNames);
             this.rows = List.copyOf(rows);
             this.calories = calories;
             this.instructions = Objects.requireNonNullElse(instructions, "");
+            this.mainIngredients = Objects.requireNonNull(mainIngredients);
+            this.dishSnapshot = dishSnapshot;
+            this.saveUnavailableReason = Objects.requireNonNull(saveUnavailableReason);
+        }
+    }
+
+    public static final class MainIngredients {
+        public final List<Row> rows;
+        public final Double grams;
+        public final Double calories;
+        public final Double protein;
+        public final Double carbs;
+        public final Double fat;
+
+        public MainIngredients(List<Row> rows, Double grams, Double calories,
+                               Double protein, Double carbs, Double fat) {
+            this.rows = List.copyOf(rows);
+            this.grams = grams;
+            this.calories = calories;
+            this.protein = protein;
+            this.carbs = carbs;
+            this.fat = fat;
+        }
+
+        public String saveUnavailableReason() {
+            if (rows.isEmpty()) {
+                return "No main ingredient data is available.";
+            }
+            if (grams == null || !Double.isFinite(grams) || grams <= 0) {
+                return "Main ingredient weights are incomplete.";
+            }
+            if (calories == null || protein == null || carbs == null || fat == null) {
+                return "Main ingredient nutrition is incomplete.";
+            }
+            return "";
         }
     }
 
@@ -71,6 +122,37 @@ public final class GenerateMealOutputData {
         }
     }
 
+        public static final class MealSlotOption {
+            public final String id;
+            public final String name;
+
+            public MealSlotOption(String id, String name) {
+                this.id = id;
+                this.name = name;
+            }
+        }
+
+        public static final class MealSlotChoices {
+            public final LocalDate date;
+            public final List<MealSlotOption> options;
+            public final String message;
+
+            public MealSlotChoices(LocalDate date, List<MealSlotOption> options, String message) {
+                this.date = date;
+                this.options = List.copyOf(options);
+                this.message = message;
+            }
+        }
+
+        public static final class SaveResult {
+            public final boolean success;
+            public final String message;
+
+            public SaveResult(boolean success, String message) {
+                this.success = success;
+                this.message = message;
+            }
+        }
     public static final class Row {
         public final String ingredient;
         public final Double grams;
