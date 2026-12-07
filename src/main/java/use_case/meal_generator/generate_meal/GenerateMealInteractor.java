@@ -12,6 +12,7 @@ import use_case.meal_generator.generate_meal.GenerateMealInputData.IngredientCor
 import use_case.meal_generator.generate_meal.GenerateMealOutputBoundary.RecipeFailureReason;
 import use_case.meal_generator.generate_meal.GenerateMealOutputData.GeneratedDish;
 import use_case.meal_generator.generate_meal.GenerateMealOutputData.Option;
+import use_case.meal_generator.generate_meal.recipe_search.RecipeSearchDataAccessInterface.Macros;
 import use_case.meal_generator.generate_meal.recipe_search.RecipeSearchInputData;
 import use_case.meal_generator.generate_meal.recipe_search.RecipeSearchInterface;
 import use_case.meal_generator.generate_meal.recipe_search.RecipeSearchOutputData;
@@ -107,18 +108,41 @@ public final class GenerateMealInteractor implements GenerateMealInputBoundary {
                 .map(GenerateMealInteractor::toGeneratedRow)
                 .collect(Collectors.toList());
 
-        GenerateMealOutputData.MainIngredients mainIngredients = toTotals(recipe.mainIngredients);
+        RecipeSearchOutputData.MainIngredients saved = recipe.mainIngredients;
+        if (recipe.nutrition != null && saved.rows.isEmpty() && !recipe.rows.isEmpty()) {
+            saved = new RecipeSearchOutputData.MainIngredients(recipe.rows, null, null,
+                    Macros.UNKNOWN);
+        }
+        GenerateMealOutputData.MainIngredients mainIngredients = toTotals(saved);
         String saveUnavailableReason = resultSaveUnavailableReason(recipe, mainIngredients);
         GeneratedDish generatedDish = saveUnavailableReason.isEmpty()
-                ? new GeneratedDish(recipe.title, mainIngredients.knownGrams,
-                        mainIngredients.knownNutrition, mainIngredients.grams == null)
+                ? snapshot(recipe, mainIngredients)
                 : null;
 
         return new GenerateMealOutputData.Recipe(recipe.source,
                 recipe.title == null ? "" : recipe.title,
                 recipe.missingIngredientNames, rows, recipe.calories,
                 recipe.instructions, mainIngredients, generatedDish, saveUnavailableReason,
-                recipe.original == null ? null : toTotals(recipe.original), recipe.nutrition);
+                recipe.original == null ? null : toTotals(recipe.original), recipe.nutrition, recipe.scalingIssue);
+    }
+
+    private static GeneratedDish snapshot(RecipeSearchOutputData.Recipe recipe,
+                                          GenerateMealOutputData.MainIngredients main) {
+        NutritionTotals known = main.knownNutrition;
+        boolean partialWeight = main.grams == null;
+        int missing = known.getMissingNutrients();
+        if (recipe.nutrition != null) {
+            // Supplementary rows are outside the saved subtotal, but unresolved values still require acknowledgment.
+            for (RecipeSearchOutputData.Row row : recipe.rows) {
+                missing |= NutritionTotals.fromKnown(row.calories, row.macros.protein, row.macros.carbs,
+                        row.macros.fat).getMissingNutrients();
+                partialWeight |= row.grams == null;
+            }
+        }
+        NutritionTotals nutrition = new NutritionTotals(known.getCalories(), known.getProtein(),
+                known.getCarbs(), known.getFat(), missing);
+        return new GeneratedDish(recipe.title, main.knownGrams, nutrition, partialWeight,
+                recipe.nutrition != null && recipe.calories == null);
     }
 
     private static String resultSaveUnavailableReason(RecipeSearchOutputData.Recipe recipe,

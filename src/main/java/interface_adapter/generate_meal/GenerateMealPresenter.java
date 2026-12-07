@@ -102,21 +102,23 @@ public final class GenerateMealPresenter implements GenerateMealOutputBoundary, 
                 ? "Original recipe amounts" : "Scaled recipe amounts";
         String recipeTitle = result.title + " (" + result.source + ")";
 
-        String originalSummary = result.original == null ? "" : "Original recipe · " + totals(result.original);
+        String originalSummary = result.original == null ? "" : "Original main ingredients · " + totals(result.original.knownNutrition);
         String summary;
         if (result.original == null) {
             summary = result.calories == null ? "Complete nutrition unavailable."
                     : "Recipe total · " + format(result.calories) + " kcal";
         } else if (result.calories == null) {
-            summary = "Calorie target not applied";
+            summary = "Calorie target not applied · " + result.scalingIssue;
         } else {
-            summary = "Adjusted serving · " + totals(result.mainIngredients);
+            summary = "Adjusted serving · " + totals(result.mainIngredients.knownNutrition);
         }
         String missingIngredients = result.missingIngredientNames.isEmpty()
                 ? ""
                 : (result.nutrition == null ? "Missing ingredients: " : "Needs correction · ")
                 + String.join(", ", result.missingIngredientNames);
 
+        GenerateMealOutputData.MainIngredients main = result.mainIngredients;
+        var savedIngredientNames = main.rows.stream().map(row -> row.ingredient).collect(Collectors.toSet());
         List<GenerateMealViewModel.Row> rows = new ArrayList<>();
         for (GenerateMealOutputData.Row row : result.rows) {
             String amount;
@@ -132,15 +134,25 @@ public final class GenerateMealPresenter implements GenerateMealOutputBoundary, 
                 }
             }
 
-            rows.add(new GenerateMealViewModel.Row(row.ingredient, amount, formatNutrient(row.calories),
+            String ingredient = result.nutrition != null && !savedIngredientNames.contains(row.ingredient)
+                    ? row.ingredient + " (supplementary)" : row.ingredient;
+            rows.add(new GenerateMealViewModel.Row(ingredient, amount, formatNutrient(row.calories),
                     formatNutrient(row.protein), formatNutrient(row.carbs), formatNutrient(row.fat)));
         }
 
-        GenerateMealOutputData.MainIngredients main = result.mainIngredients;
         List<String> dishPreview = new ArrayList<>();
 
         if (result.generatedDish != null) {
-            dishPreview.add((result.calories == null ? "Original recipe · " : "Adjusted serving · ") + totals(main));
+            var dish = result.generatedDish;
+            String serving = result.calories == null ? "Partial original portion"
+                    : dish.isIncomplete() ? "Adjusted serving · partial data" : "Adjusted serving";
+            dishPreview.add(serving + " · " + totals(dish.nutrition));
+            if (result.calories == null) {
+                dishPreview.add(summary);
+            }
+            if (result.rows.size() > main.rows.size()) {
+                dishPreview.add("Saved subtotal covers main ingredients only.");
+            }
             for (GenerateMealOutputData.Row row : main.rows) {
                 dishPreview.add(row.ingredient + " — " + (row.grams == null ? "weight unknown" : format(row.grams) + " g"));
             }
@@ -154,13 +166,18 @@ public final class GenerateMealPresenter implements GenerateMealOutputBoundary, 
                 details, result.nutrition);
     }
 
-    private String totals(GenerateMealOutputData.MainIngredients totals) {
-        NutritionTotals known = totals.knownNutrition;
+    private String totals(NutritionTotals known) {
         if (known == null) {
             return "Totals unavailable";
         }
-        return format(known.getCalories()) + " kcal · Protein " + format(known.getProtein())
-                + " g · Carbs " + format(known.getCarbs()) + " g · Fat " + format(known.getFat()) + " g";
+        return amount(known, NutritionTotals.MISSING_CALORIES, known.getCalories()) + " kcal · Protein "
+                + amount(known, NutritionTotals.MISSING_PROTEIN, known.getProtein()) + " g · Carbs "
+                + amount(known, NutritionTotals.MISSING_CARBS, known.getCarbs()) + " g · Fat "
+                + amount(known, NutritionTotals.MISSING_FAT, known.getFat()) + " g";
+    }
+
+    private String amount(NutritionTotals nutrition, int flag, double value) {
+        return format(value) + (nutrition.isKnown(flag) ? "" : " known");
     }
 
     private GenerateMealViewModel.IngredientDetails formatIngredientDetails(RecipeNutrition.Ingredient ingredient) {

@@ -44,7 +44,8 @@ public final class GenerateMealController {
                          boolean incompleteConfirmed) {
         GeneratedDish generated = recipe.generatedDish;
         DishSnapshot snapshot = generated == null ? null
-                : new DishSnapshot(generated.title, generated.grams, generated.nutrition, generated.partialWeight);
+                : new DishSnapshot(generated.title, generated.grams, generated.nutrition,
+                        generated.partialWeight, generated.targetNotApplied);
         saveGeneratedDish.execute(new SaveGeneratedDishInputData(date, mealSlotId, snapshot, incompleteConfirmed));
     }
 

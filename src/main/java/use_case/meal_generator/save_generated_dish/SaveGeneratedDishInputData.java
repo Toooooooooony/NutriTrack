@@ -29,16 +29,23 @@ public final class SaveGeneratedDishInputData {
         public final double grams;
         public final NutritionTotals nutrition;
         public final boolean partialWeight;
+        public final boolean targetNotApplied;
 
         public DishSnapshot(String title, double grams, NutritionTotals nutrition) {
             this(title, grams, nutrition, false);
         }
 
         public DishSnapshot(String title, double grams, NutritionTotals nutrition, boolean partialWeight) {
+            this(title, grams, nutrition, partialWeight, false);
+        }
+
+        public DishSnapshot(String title, double grams, NutritionTotals nutrition,
+                            boolean partialWeight, boolean targetNotApplied) {
             this.title = title;
             this.grams = grams;
             this.nutrition = nutrition;
             this.partialWeight = partialWeight;
+            this.targetNotApplied = targetNotApplied;
         }
     }
 }

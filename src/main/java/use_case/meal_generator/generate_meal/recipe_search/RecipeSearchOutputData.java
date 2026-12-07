@@ -49,6 +49,7 @@ public final class RecipeSearchOutputData {
         public final MainIngredients mainIngredients;
         public final MainIngredients original;
         public final RecipeNutrition nutrition;
+        public final String scalingIssue;
 
         public Recipe(String source, String title, List<String> missingIngredientNames,
                       List<Row> rows, Double calories, String instructions) {
@@ -59,12 +60,12 @@ public final class RecipeSearchOutputData {
         public Recipe(String source, String title, List<String> missingIngredientNames,
                       List<Row> rows, Double calories, String instructions,
                       MainIngredients mainIngredients) {
-            this(source, title, missingIngredientNames, rows, calories, instructions, mainIngredients, null, null);
+            this(source, title, missingIngredientNames, rows, calories, instructions, mainIngredients, null, null, "");
         }
 
         Recipe(String source, String title, List<String> missingIngredientNames,
                List<Row> rows, Double calories, String instructions, MainIngredients mainIngredients,
-               MainIngredients original, RecipeNutrition nutrition) {
+               MainIngredients original, RecipeNutrition nutrition, String scalingIssue) {
             this.source = source;
             this.title = title;
             this.missingIngredientNames = List.copyOf(missingIngredientNames);
@@ -74,6 +75,7 @@ public final class RecipeSearchOutputData {
             this.mainIngredients = Objects.requireNonNull(mainIngredients);
             this.original = original;
             this.nutrition = nutrition;
+            this.scalingIssue = scalingIssue;
         }
     }
 

@@ -100,7 +100,8 @@ public final class SaveGeneratedDishInteractor implements SaveGeneratedDishInput
             return;
         }
 
-        if ((dish.partialWeight || !dish.nutrition.isComplete()) && !input.incompleteConfirmed) {
+        if ((dish.targetNotApplied || dish.partialWeight || !dish.nutrition.isComplete())
+                && !input.incompleteConfirmed) {
             outputBoundary.prepareSaveResult(new SaveResult(false, "Confirm the incomplete dish before saving."));
             return;
         }

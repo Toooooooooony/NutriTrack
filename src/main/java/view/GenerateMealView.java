@@ -420,7 +420,7 @@ public final class GenerateMealView extends JPanel {
             List<String> fields = new ArrayList<>(displayedRecipe.ingredientDetails.get(row).inputs);
             String input = Objects.toString(value, "").strip();
             int field = inputIndex(column);
-            if (!fields.get(field).equals(input)) {
+            if (!fields.get(field).equals(input) || !editMessage.getText().isBlank()) {
                 fields.set(field, input);
                 controller.correctIngredient(displayedRecipeIndex, displayedRecipe, row, fields);
             }
@@ -432,10 +432,11 @@ public final class GenerateMealView extends JPanel {
     }
 
     private void openSaveDishDialog() {
-        if (results.isEditing()) {
-            if (!results.getCellEditor().stopCellEditing() || !editMessage.getText().isBlank()) {
-                return;
-            }
+        if (results.isEditing() && !results.getCellEditor().stopCellEditing()) {
+            return;
+        }
+        if (!editMessage.getText().isBlank()) {
+            return;
         }
         int selected = recipeTabs.getSelectedIndex();
         if (selected < 0) {

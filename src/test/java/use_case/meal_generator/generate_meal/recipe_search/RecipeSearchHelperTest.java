@@ -224,7 +224,8 @@ class RecipeSearchHelperTest {
         assertEquals(RecipeNutrition.WeightSource.PROVIDER_ESTIMATE, selected.nutrition.ingredients.get(1).weightSource);
         assertEquals(RecipeNutrition.WeightSource.LOCAL_ESTIMATE, selected.nutrition.ingredients.get(2).weightSource);
         assertEquals(52.0, selected.original.rows.get(1).grams);
-        assertEquals(6.75, selected.original.rows.get(2).grams);
+        assertEquals(2, selected.original.rows.size());
+        assertEquals(6.75, selected.nutrition.ingredients.get(2).grams);
         assertEquals(400.0, selected.calories, 1e-9);
         assertEquals(52 / 6.75, selected.rows.get(1).grams / selected.rows.get(2).grams, 1e-9);
     }
